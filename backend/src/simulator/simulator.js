@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
-import { Match } from "../../models/match.model.js";
-import { Ball } from "../../models/ball.model.js";
-import { Prediction } from "../../models/prediction.model.js";
+import { Match } from "../../src/models/match.model.js";
+import { Ball } from "../../src/models/ball.model.js";
+import { Prediction } from "../../src/models/prediction.model.js";
 import { generateBall } from "./generateBall.js";
 import { createInnings, applyBall } from "./matchRules.js";
 import { demoTeams } from "./demoTeams.js";
@@ -58,10 +58,10 @@ async function playBall() {
     const match = await loadMatch();
 
     if (match.status === "completed") {
-        match.cycle += 1;
         resetMatch(match);
         await match.save();
     }
+    const cycle = match.cycle; // the cycle this ball belongs to
 
     // Remove a half-saved ball left by a crash, so its seq can be used again
     await Ball.deleteMany({ match: MATCH_ID, seq: { $gt: match.lastSeq } });
@@ -86,7 +86,7 @@ async function playBall() {
         const isLastOver = over >= match.oversPerInnings;
         match.openOver = !isLastOver ? { innings, over: over + 1 }
             : innings === 1 ? { innings: 2, over: 1 }
-            : null;
+                : null;
         await match.save();
     }
 
@@ -108,30 +108,31 @@ async function playBall() {
             match.openOver = { innings: 2, over: 1 }; // also covers an early all out
         } else {
             match.status = "completed";
-            match.openOver = null;
+            match.cycle += 1;   // next loop starts accepting predictions
+            match.openOver = { innings: 1, over: 1 };
         }
     }
     await match.save();
 
     simulatorEvents.emit("ball", ball.toJSON());
-    if (result.overEnded || result.inningsEnded) await scoreOver(match, innings, over);
+    if (result.overEnded || result.inningsEnded) await scoreOver({ cycle }, innings, over);
     if (result.inningsEnded) {
-    // Delete predictions for future overs in this innings that were never bowled
-    const { deletedCount } = await Prediction.deleteMany({
-        match: MATCH_ID,
-        cycle: match.cycle,
-        innings,
-        over: { $gt: over },
-    });
+        // Delete predictions for future overs in this innings that were never bowled
+        const { deletedCount } = await Prediction.deleteMany({
+            match: MATCH_ID,
+            cycle,   
+            innings,
+            over: { $gt: over },
+        });
 
-    simulatorEvents.emit("inningsEnd", {
-        matchId: MATCH_ID,
-        cycle: match.cycle,
-        innings,
-        voidedOversFrom: over + 1,
-        voidedCount: deletedCount,
-    });
-}
+        simulatorEvents.emit("inningsEnd", {
+            matchId: MATCH_ID,
+            cycle,
+            innings,
+            voidedOversFrom: over + 1,
+            voidedCount: deletedCount,
+        });
+    }
     return ball;
 }
 
@@ -139,7 +140,7 @@ async function playBall() {
 let queue = Promise.resolve();
 export function bowlOneBall() {
     const next = queue.then(playBall);
-    queue = next.catch(() => {});
+    queue = next.catch(() => { });
     return next;
 }
 
