@@ -19,7 +19,7 @@ const ballSchema = new Schema({
     innings: { type: Number, required: true, min: 1, max: 2 },
     over: { type: Number, required: true, min: 1 },       // 1-based
     ballInOver: { type: Number, required: true, min: 1 }, // legal ball position; repeats after wide/no-ball
-
+    ballNumber: { type: Number, required: true, min: 1 }, // 1-based
     batter: { type: playerRefSchema, required: true },
     nonStriker: { type: playerRefSchema, required: true },
     bowler: { type: playerRefSchema, required: true },

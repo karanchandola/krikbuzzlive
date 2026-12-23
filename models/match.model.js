@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, {Schema} from "mongoose";
 
 
 const playerSchema = new Schema({
@@ -111,6 +111,11 @@ const matchSchema = new mongoose.Schema({
     currentInnings: { 
         type: Number, 
         default: 1 
+    },
+    // Simulator state (striker, bowler, etc.) so a restart can resume
+    crease: { 
+        type: Schema.Types.Mixed, 
+        default: null 
     },
 
     // Last sequence number given to a ball. Only ever goes up, even when the demo loops.
