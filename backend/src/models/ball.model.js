@@ -86,4 +86,4 @@ ballSchema.set("toJSON", {
     },
 });
 
-export const Ball = mongoose.models.Ball || mongoose.model("Ball", ballSchema);
+export const Ball = mongoose.model("Ball", ballSchema);
