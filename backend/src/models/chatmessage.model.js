@@ -11,7 +11,7 @@ const chatMessageSchema = new mongoose.Schema({
         ref: "User", 
         required: true 
     },
-    userName: { 
+    username: { 
         type: String, 
         required: true 
     }, // copied to avoid populate on every message
