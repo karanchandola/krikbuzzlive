@@ -2,17 +2,16 @@ import "dotenv/config";
 import { connectDB } from "./db/index.js"
 import app from "./app.js";
 import { startSimulator } from "./simulator/simulator.js";
+import { initWebSocket } from "./sockets/hub.js";
 
 connectDB()
-.then(() => {
+.then(async () => {
     const server = app.listen(process.env.PORT || 8000, async () => {
         console.log(`Server is running on port http://localhost:${process.env.PORT || 8000}`);
-        await startSimulator({
-            broadcast: (matchId, ball) =>
-                // Broadcasting the ball to all connected clients for this match using socket.io later, for now just logging it
-                console.log("Server broadcasting ball:", matchId, ball),
-        }); // Start the simulator after the server is up and running
     });
+
+    initWebSocket(server);
+    await startSimulator();
 
     server.on("error", (err) => {
         console.error("Error starting the server:", err);

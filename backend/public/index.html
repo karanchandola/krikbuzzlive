@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krikbuzz Live</title>
+<style>
+  :root { color-scheme: light dark; --field: #0f5132; --chalk: #fff; --four: #1d5fbf; --six: #7a2e9d; --out: #b3261e; --line: #8884; }
+  body { margin: 0 auto; max-width: 32rem; font-family: system-ui, sans-serif; line-height: 1.4; }
+  header { background: var(--field); color: var(--chalk); padding: 1.25rem 1rem; position: sticky; top: 0; }
+  h1 { font-size: 1rem; margin: 0; }
+  #score { font-size: 3.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  ol { list-style: none; margin: 0; padding: 0 1rem; }
+  li { display: flex; gap: .75rem; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+  b { flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); }
+  .four, .six, .out { color: var(--chalk); border: 0; }
+  .four { background: var(--four); } .six { background: var(--six); } .out { background: var(--out); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Krikbuzz Live</h1>
+  <div id="score">0/0</div>
+  <div id="detail">Waiting for the next ball</div>
+  <div id="status" role="status">Connecting</div>
+</header>
+<ol id="feed" aria-label="Ball by ball"></ol>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let lastSeq = null;
+
+  function describe(b) {
+    if (b.wicket) return `OUT, ${b.wicket.playerOut.name}, ${b.wicket.kind}`;
+    const names = { wide: "wide", noball: "no-ball", bye: "bye", legbye: "leg bye" };
+    const extra = names[b.extraType] ? `, ${names[b.extraType]}` : "";
+    return `${b.bowler.name} to ${b.batter.name}: ${b.runs.total} run${b.runs.total === 1 ? "" : "s"}${extra}`;
+  }
+
+  function show(b) {
+    const { runs, wickets, legalBalls } = b.score;
+    $("score").textContent = `${runs}/${wickets}`;
+    const rate = legalBalls ? (runs * 6 / legalBalls).toFixed(2) : "0.00";
+    $("detail").textContent = `Innings ${b.innings}, ${Math.floor(legalBalls / 6)}.${legalBalls % 6} overs, run rate ${rate}`;
+
+    const item = document.createElement("li");
+    const chip = document.createElement("b");
+    chip.textContent = b.wicket ? "W" : b.runs.total;
+    chip.className = b.wicket ? "out" : b.runs.batter === 4 ? "four" : b.runs.batter === 6 ? "six" : "";
+    const text = document.createElement("span");
+    text.textContent = `${b.over - 1}.${b.ballInOver}  ${describe(b)}`;
+    item.append(chip, text);
+    $("feed").prepend(item);
+    if ($("feed").children.length > 60) $("feed").lastChild.remove();
+  }
+
+  function connect() {
+    const protocol = location.protocol === "https:" ? "wss" : "ws";
+    const since = lastSeq === null ? "&history=innings" : `&since=${lastSeq}`;
+    const ws = new WebSocket(`${protocol}://${location.host}/ws?matchId=demo${since}`);
+    ws.onopen = () => ($("status").textContent = "Live");
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.type !== "ball") return;
+      lastSeq = msg.seq;
+      show(msg);
+    };
+    ws.onclose = () => {
+      $("status").textContent = "Connection lost. Reconnecting";
+      setTimeout(connect, 2000);
+    };
+  }
+  connect();
+</script>
+</body>
+</html>
