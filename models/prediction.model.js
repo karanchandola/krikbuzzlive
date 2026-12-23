@@ -64,4 +64,4 @@ predictionSchema.index({ match: 1, cycle: 1, innings: 1, over: 1 });
 predictionSchema.index({ match: 1, cycle: 1, user: 1, points: 1 });
 
 
-export const Prediction = mongoose.model("Prediction", predictionSchema);
+export const Prediction = mongoose.models.Prediction || mongoose.model("Prediction", predictionSchema);

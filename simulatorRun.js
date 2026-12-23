@@ -1,14 +1,26 @@
+// Project root. Run with: node server.js
+import { createServer } from "node:http";
+import next from "next";
+import nextEnv from "@next/env";
 import mongoose from "mongoose";
-import { startSimulator, simulatorEvents } from "./simulator/simulator.js";
+import { startSimulator } from "./lib/simulator/simulator.js";
 
-await mongoose.connect("mongodb://127.0.0.1:27017/krikbuzz");
+const dev = process.env.NODE_ENV !== "production";
 
-simulatorEvents.on("ball", (b) =>
-    console.log(b.seq, `${b.over}.${b.ballInOver}`, b.runs.total, b.score.runs, b.score.wickets));
-simulatorEvents.on("overScored", (o) =>
-    console.log(`Over ${o.over} scored ${o.runs} runs`));
-simulatorEvents.on("inningsEnd", (i) =>
-    console.log(`Innings ${i.innings} ended`));
+nextEnv.loadEnvConfig(process.cwd(), dev);
 
+const app = next({ dev });
+const handle = app.getRequestHandler();
 
-await startSimulator();
+await app.prepare();
+await mongoose.connect(process.env.MONGODB_URI);
+
+const port = Number(process.env.PORT) || 3000;
+createServer((req, res) => handle(req, res)).listen(port, () => {
+    console.log(`Ready on http://localhost:${port}`);
+});
+
+await startSimulator({
+    // The WebSocket broadcast will replace this log
+    onBall: (b) => console.log(b.seq, `${b.scoreboard.runs}/${b.scoreboard.wickets} (${b.scoreboard.overs})`),
+});

@@ -30,4 +30,4 @@ const chatMessageSchema = new mongoose.Schema({
 
 chatMessageSchema.index({ match: 1, "moderation.status": 1, createdAt: -1 });
 
-export const ChatMessage = mongoose.model("ChatMessage", chatMessageSchema);
+export const ChatMessage = mongoose.models.ChatMessage || mongoose.model("ChatMessage", chatMessageSchema);
