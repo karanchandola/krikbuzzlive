@@ -1,0 +1,18 @@
+{
+  "name": "krikbuzzlive",
+  "version": "1.0.0",
+  "description": "backend service for krikbuzzlive cricket prediction with ball simulation that simulate virtual cricket",
+  "license": "ISC",
+  "author": "karanchandola",
+  "type": "modulejs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.6"
+  }
+}
