@@ -10,7 +10,7 @@ connectDB()
         await startSimulator({
             broadcast: (matchId, ball) =>
                 // Broadcasting the ball to all connected clients for this match using socket.io later, for now just logging it
-                console.log(ball.seq, ball.over, ball.ballInOver, ball.score),
+                console.log("Server broadcasting ball:", matchId, ball),
         }); // Start the simulator after the server is up and running
     });
 

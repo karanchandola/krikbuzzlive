@@ -17,5 +17,7 @@ app.use(cookieParser());
 app.use(express.static("public"));
 
 
+export default app;
+
 
 // route imports

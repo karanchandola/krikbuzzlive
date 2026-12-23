@@ -64,6 +64,7 @@ export function applyBall({ innings, crease, battingTeam, bowlingTeam, oversPerI
         innings: innings.number,
         over,
         ballInOver,
+        ballNumber: innings.legalBalls + 1,
         batter: crease.striker,
         nonStriker: crease.nonStriker,
         bowler: crease.bowler,

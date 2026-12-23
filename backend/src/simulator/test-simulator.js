@@ -17,6 +17,7 @@ for (let n = 0; n < 2000; n++) {
         result = applyBall({ innings, crease, battingTeam, bowlingTeam }, generateBall());
         ({ innings, crease } = result);
         total += result.ball.runs.total;
+        assert.ok(Number.isInteger(result.ball.ballNumber) && result.ball.ballNumber >= 1);
         if (result.overEnded) {
             assert.notStrictEqual(result.ball.bowler.playerId, previousBowler);
             previousBowler = result.ball.bowler.playerId;

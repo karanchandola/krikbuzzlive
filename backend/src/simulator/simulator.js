@@ -147,12 +147,13 @@ export function bowlOneBall() {
 let running = false;
 let timer = null;
 
-export async function startSimulator() {
+export async function startSimulator({ broadcast } = {}) {
     if (running) return;
     running = true;
     const loop = async () => {
         try {
-            await bowlOneBall();
+            const ball = await bowlOneBall();
+            broadcast?.(MATCH_ID, ball.toJSON());
         } catch (error) {
             console.error("Simulator error:", error);
         }
