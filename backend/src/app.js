@@ -21,3 +21,7 @@ export default app;
 
 
 // route imports
+
+import userRoutes from "./routes/user.routes.js";
+
+app.use("/api/v1/users", userRoutes); //it passes the req like : https://localhost:8000/api/v1/users/register
