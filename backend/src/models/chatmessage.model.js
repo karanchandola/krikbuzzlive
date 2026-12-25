@@ -23,7 +23,7 @@ const chatMessageSchema = new mongoose.Schema({
     },
     moderation: {
         // No default on purpose: a message cannot be saved without a decision
-        status: { type: String, enum: ["approved", "blocked"], required: true },
+        status: { type: String, enum: ["approved", "blocked", "censored"], required: true },
         reason: { type: String, default: null },
     }, // we use ai or user moderation to review message is it appropriate or not if not then we block it and give reason for blocking.
 }, { timestamps: true });

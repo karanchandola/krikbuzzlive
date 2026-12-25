@@ -110,7 +110,9 @@ const matchSchema = new mongoose.Schema({
     innings: [inningsSchema],
     currentInnings: { 
         type: Number, 
-        default: 1 
+        default: 1,
+        min: 1,
+        max: 2
     },
     // Simulator state (striker, bowler, etc.) so a restart can resume
     crease: { 

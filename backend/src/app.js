@@ -15,13 +15,33 @@ app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
 app.use(cookieParser());
 app.use(express.static("public"));
-app.use(express.static("public"));
-
-export default app;
-
 
 // route imports
-
 import userRoutes from "./routes/user.routes.js";
+import predictionRoutes from "./routes/prediction.routes.js";
+import chatRoutes from "./routes/chat.routes.js";
 
-app.use("/api/v1/users", userRoutes); //it passes the req like : https://localhost:8000/api/v1/users/register
+app.get("/health", (req, res) => {
+    res.status(200).json({ status: "ok", message: "Server is healthy" });
+});
+app.use("/api/v1/users", userRoutes);
+app.use("/api/v1/predictions", predictionRoutes);
+app.use("/api/v1/chat", chatRoutes);
+
+// 404 route
+app.use((req, res, next) => {
+    res.status(404).json({ message: "Route not found" });
+});
+
+
+
+
+
+
+
+
+
+
+
+
+export default app;
