@@ -20,6 +20,7 @@ app.use(express.static("public"));
 import userRoutes from "./routes/user.routes.js";
 import predictionRoutes from "./routes/prediction.routes.js";
 import chatRoutes from "./routes/chat.routes.js";
+import matchRoutes from "./routes/match.routes.js";
 
 app.get("/health", (req, res) => {
     res.status(200).json({ status: "ok", message: "Server is healthy" });
@@ -27,6 +28,7 @@ app.get("/health", (req, res) => {
 app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/predictions", predictionRoutes);
 app.use("/api/v1/chat", chatRoutes);
+app.use("/api/v1/matches", matchRoutes);
 
 // 404 route
 app.use((req, res, next) => {

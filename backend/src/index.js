@@ -4,6 +4,7 @@ import { connectDB } from "./db/index.js";
 import app from "./app.js";
 import { startSimulator, stopSimulator } from "./simulator/simulator.js";
 import { initWebSocket } from "./sockets/hub.js";
+import { startCommentaryWorker } from "./worker/commentry.worker.js";
 
 const PORT = process.env.PORT || 8000;
 
@@ -19,6 +20,7 @@ connectDB()
 
         httpServer.listen(PORT, "0.0.0.0", async () => {
             console.log(`Server is running at http://localhost:${PORT}`);
+            startCommentaryWorker();
             await startSimulator();
         });
 
