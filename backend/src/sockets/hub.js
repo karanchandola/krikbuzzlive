@@ -6,13 +6,22 @@ import { simulatorEvents } from "../simulator/simulator.js";
 const rooms = new Map(); // matchId -> Set of sockets
 
 function send(socket, message) {
-    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+    if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(message));
+    }
 }
 
 function sendBall(socket, ball) {
     if (ball.seq <= socket.lastSeq) return; // already sent
     socket.lastSeq = ball.seq;
     send(socket, ball);
+}
+
+// Exported so REST controllers (like chat.controller.js) can broadcast to a match room
+export function broadcastToMatch(matchId, payload) {
+    for (const socket of rooms.get(String(matchId)) ?? []) {
+        send(socket, payload);
+    }
 }
 
 // Send missed balls first, then the live ones that arrived meanwhile
@@ -30,14 +39,22 @@ async function catchUp(socket, matchId, since, wantsHistory) {
         for (const ball of missed) sendBall(socket, { ...ball, type: "ball" });
     }
 
-    socket.buffer.forEach((ball) => sendBall(socket, ball));
-    socket.buffer = null; // from now on, live balls go straight out
+    if (socket.buffer) {
+        socket.buffer.forEach((ball) => sendBall(socket, ball));
+        socket.buffer = null; // from now on, live balls go straight out
+    }
 }
 
 export function initWebSocket(server) {
     const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
 
     wss.on("connection", (socket, req) => {
+        // 1. Origin check (ws bypasses Express cors middleware)
+        const origin = req.headers.origin;
+        if (process.env.CORS_ORIGIN && origin && origin !== process.env.CORS_ORIGIN) {
+            return socket.close(1008, "Origin not allowed");
+        }
+
         const params = new URL(req.url, "http://localhost").searchParams;
         const matchId = params.get("matchId");
         const raw = params.get("since");
@@ -51,7 +68,7 @@ export function initWebSocket(server) {
         socket.buffer = [];
         socket.isAlive = true;
 
-        // Join BEFORE reading the database, so no ball can slip through the gap
+        // 2. Join BEFORE reading the database so no ball slips through the gap
         if (!rooms.has(matchId)) rooms.set(matchId, new Set());
         rooms.get(matchId).add(socket);
 
@@ -66,30 +83,44 @@ export function initWebSocket(server) {
             console.error("Catch-up failed:", err);
             socket.close(1011, "Try again");
         });
-
     });
-    simulatorEvents.on("ball", (ball) => {
+
+    // 3. Simulator event handlers (stored as references so they clean up on close)
+    const onBall = (ball) => {
         for (const socket of rooms.get(String(ball.match)) ?? []) {
             if (socket.buffer) socket.buffer.push(ball);
             else sendBall(socket, ball);
         }
-    });
+    };
 
-    for (const type of ["overScored", "inningsEnd"]) {
-        simulatorEvents.on(type, (data) => {
-            for (const socket of rooms.get(data.matchId) ?? []) send(socket, { ...data, type });
-        });
+    const eventHandlers = {};
+    for (const type of ["overScored", "inningsEnd", "matchEnd"]) {
+        eventHandlers[type] = (data) => {
+            broadcastToMatch(data.matchId, { ...data, type });
+        };
+        simulatorEvents.on(type, eventHandlers[type]);
     }
+    simulatorEvents.on("ball", onBall);
 
-    // Drop dead connections (phones that lost network)
+    // 4. Drop dead connections (phones that lost network)
     const heartbeat = setInterval(() => {
         for (const socket of wss.clients) {
-            if (!socket.isAlive) { socket.terminate(); continue; }
+            if (!socket.isAlive) {
+                socket.terminate();
+                continue;
+            }
             socket.isAlive = false;
             socket.ping();
         }
     }, 30000);
-    wss.on("close", () => clearInterval(heartbeat));
+
+    wss.on("close", () => {
+        clearInterval(heartbeat);
+        simulatorEvents.off("ball", onBall);
+        for (const [type, handler] of Object.entries(eventHandlers)) {
+            simulatorEvents.off(type, handler);
+        }
+    });
 
     return wss;
 }
