@@ -143,8 +143,8 @@ const getMyPredictions = async (req, res, next) => {
         return res.status(200).json(
             new ApiResponse(
                 200,
-                { totalPoints, predictions },
-                "User predictions fetched successfully"
+                "User predictions fetched successfully",
+                { totalPoints, predictions }
             )
         );
     } catch (error) {

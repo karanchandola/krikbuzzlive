@@ -1,7 +1,8 @@
-import { Match } from "../models/match.model";
-import ApiError from "../utils/ApiError";
-import { ApiResponse } from "../utils/ApiResponse";
-import { moderateChatMessage } from "../utils/chatmoderation";
+import { Match } from "../models/match.model.js";
+import ApiError from "../utils/ApiError.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
+import { moderateChatMessage } from "../utils/chatmoderation.js";
+import { broadcastToMatch } from "../sockets/hub.js";
 
 
 const sendMessage = async (req, res, next) => {
@@ -24,12 +25,16 @@ const sendMessage = async (req, res, next) => {
         const moderation = moderateChatMessage(text);
 
         // Save every decision (approved or blocked) for audit/moderation logs
+        const finalText = moderation.sanitizedText ?? text;
         const message = await ChatMessage.create({
             match: matchId,
             user: req.user._id,
-            username: req.user.username,
-            text,
-            moderation,
+            userName: req.user.userName,
+            text: finalText,
+            moderation: {
+                status: moderation.status,
+                reason: moderation.status === "approved" ? null : moderation.reason,
+            },
         });
 
         if (moderation.status === "blocked") {
@@ -39,18 +44,17 @@ const sendMessage = async (req, res, next) => {
         }
 
         // Broadcast approved message to everyone in the match room
-        const io = req.app.get("io");
-        if (io) {
-            io.to(`match:${matchId}`).emit("chatMessage", {
+        if (moderation.status === "approved" || moderation.status === "censored") {
+            broadcastToMatch(matchId, {
+                type: "chatMessage",
                 _id: message._id,
                 match: message.match,
                 user: message.user,
-                username: message.username,
+                userName: message.userName,
                 text: message.text,
                 createdAt: message.createdAt,
             });
         }
-
         return res
             .status(201)
             .json(new ApiResponse(201, "Message sent successfully", message));
@@ -99,7 +103,7 @@ const getMatchMessages = async (req, res, next) => {
     }
 };
 
-export { 
-    sendMessage, 
-    getMatchMessages 
+export {
+    sendMessage,
+    getMatchMessages
 };
