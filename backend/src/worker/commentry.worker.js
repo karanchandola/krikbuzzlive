@@ -101,7 +101,7 @@ async function processBallCommentary(ball) {
                     "commentary.status": "done",
                 },
             },
-            { new: true }
+            { returnDocument: "after" }
         ).lean();
 
         if (updated) {

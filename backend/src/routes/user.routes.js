@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { deleteUserAccount, loginUser, logoutUser, refreshAccessToken, registerUser, resetPassword } from "../controllers/user.controller";
-import { verifyJWT } from "../middlewares/auth.middleware";
+import { deleteUserAccount, getCurrentUser, loginUser, logoutUser, refreshAccessToken, registerUser, resetPassword } from "../controllers/user.controller.js";
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 
 const router = Router();
@@ -18,11 +18,16 @@ router.route("/reset-password").post(
     resetPassword,
 );
 
-router.route("/refresh-token").get(
+router.route("/refresh-token").post(
     refreshAccessToken,
-)
+);
 
 // protected routes
+
+router.route("/current-user").get(
+    verifyJWT,
+    getCurrentUser,
+)
 
 router.route("/delete-account").delete(
     verifyJWT,

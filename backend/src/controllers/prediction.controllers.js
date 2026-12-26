@@ -8,6 +8,8 @@ const createPrediction = async (req, res, next) => {
         const { matchId, over, bucket } = req.body;
         const parsedOver = Number(over);
 
+        console.log(`User ${req.user._id} creating prediction for match ${matchId}, over ${parsedOver}, bucket ${bucket}`);
+
         if (!matchId || !Number.isInteger(parsedOver) || parsedOver < 1 || !bucket) {
             throw new ApiError(400, "Valid matchId, over, and bucket are required");
         }
@@ -62,7 +64,6 @@ const getLeaderBoard = async (req, res) => {
         if (!match) {
             throw new ApiError(404, "Match not found");
         }
-
         // using { match: 1, cycle: 1, user: 1, points: 1 } index
         const leaderboard = await Prediction.aggregate([
             {
@@ -104,6 +105,7 @@ const getLeaderBoard = async (req, res) => {
             },
         ]);
 
+
         // Attach 1-based rank
         const ranked = leaderboard.map((entry, idx) => ({
             rank: idx + 1,
@@ -122,12 +124,12 @@ const getLeaderBoard = async (req, res) => {
 const getMyPredictions = async (req, res, next) => {
     try {
         const { matchId } = req.params;
-
+        
         const match = await Match.findById(matchId).select("cycle status").lean();
         if (!match) {
             throw new ApiError(404, "Match not found");
         }
-
+        
         // Uses your unique index prefix { user: 1, match: 1, cycle: 1, innings: 1, over: 1 }
         const predictions = await Prediction.find({
             user: req.user._id,
@@ -140,11 +142,12 @@ const getMyPredictions = async (req, res, next) => {
 
         const totalPoints = predictions.reduce((sum, p) => sum + (p.points ?? 0), 0);
 
+
         return res.status(200).json(
             new ApiResponse(
                 200,
                 "User predictions fetched successfully",
-                { totalPoints, predictions }
+                { predictions, totalPoints }
             )
         );
     } catch (error) {
@@ -153,7 +156,7 @@ const getMyPredictions = async (req, res, next) => {
     }
 };
 
-export { 
+export {
     createPrediction,
     getLeaderBoard,
     getMyPredictions,

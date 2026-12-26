@@ -48,6 +48,7 @@ async function catchUp(socket, matchId, since, wantsHistory) {
 export function initWebSocket(server) {
     const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
 
+
     wss.on("connection", (socket, req) => {
         // 1. Origin check (ws bypasses Express cors middleware)
         const origin = req.headers.origin;

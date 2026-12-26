@@ -1,6 +1,6 @@
-import { User } from "../models/user.model";
-import ApiError from "../utils/ApiError"
-import { ApiResponse } from "../utils/ApiResponse";
+import { User } from "../models/user.model.js";
+import ApiError from "../utils/ApiError.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
 import Jwt from "jsonwebtoken";
 
 const generateAccessandRefreshTokens = async (userId) => {
@@ -32,7 +32,9 @@ const registerUser = async (req, res) => {
     try {
         const { username, email, password } = req.body;
 
-        if ([email, password].some(field => field?.trim() === "")) {
+        if (![username, email, password].every(
+            field => typeof field === "string" && field.trim() !== ""
+        )) {
             throw new ApiError(400, "All fields are required", ["email", "username", "password"]);
         }
 
@@ -67,6 +69,7 @@ const registerUser = async (req, res) => {
         )
 
     } catch (error) {
+        if (error instanceof ApiError) throw error;
         throw new ApiError(500, "Internal Server Error", ["Failed to register user", error?.message || ""]);
     }
 }
@@ -102,14 +105,13 @@ const loginUser = async (req, res) => {
         const cookieOptions = {
             httpOnly: true,
             secure: true,
-            maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
             sameSite: "none",
         }
 
         return res
             .status(200)
-            .cookie("accessToken", accessToken, cookieOptions)
-            .cookie("refreshToken", refreshToken, cookieOptions)
+            .cookie("accessToken", accessToken, {...cookieOptions, maxAge: 15 * 60 * 1000 }) // 15mins only
+            .cookie("refreshToken", refreshToken, {...cookieOptions,             maxAge: 7 * 24 * 60 * 60 * 1000 }) // 7 days
             .header("Authorization", `Bearer ${accessToken}`)
             .json(
                 new ApiResponse(200, "User logged in successfully", { user: loggedInUser, accessToken, refreshToken })
@@ -141,6 +143,16 @@ const logoutUser = async (req, res) => {
 
     } catch (error) {
         throw new ApiError(500, "Internal Server Error", ["Failed to logout user", error?.message || ""]);
+    }
+}
+
+const getCurrentUser = async (req, res) => {
+    try {
+        return res.status(200).json(
+            new ApiResponse(200, "Current user fetched successfully", { user: req.user })
+        )
+    } catch (error) {
+        throw new ApiError(500, "Internal Server Error", ["Failed to get current user", error?.message || ""]);
     }
 }
 
@@ -255,5 +267,6 @@ export {
     logoutUser,
     refreshAccessToken,
     resetPassword,
-    deleteUserAccount
+    deleteUserAccount,
+    getCurrentUser,
 };

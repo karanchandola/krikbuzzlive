@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { createPrediction, getLeaderBoard } from "../controllers/prediction.controllers";
-import { verifyJWT } from "../middlewares/auth.middleware";
+import { createPrediction, getLeaderBoard, getMyPredictions } from "../controllers/prediction.controllers.js";
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 
 const router = Router();

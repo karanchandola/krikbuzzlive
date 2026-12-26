@@ -3,7 +3,7 @@ import {
     getAllMatches,
     getMatchById,
     getMatchBalls,
-} from "../controllers/match.controller.js";
+} from "../controllers/match.controllers.js";
 
 const router = Router();
 

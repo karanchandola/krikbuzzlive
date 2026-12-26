@@ -1,7 +1,7 @@
-import { Ball } from "../models/ball.model";
-import { Match } from "../models/match.model";
-import ApiError from "../utils/ApiError";
-import { ApiResponse } from "../utils/ApiResponse";
+import { Ball } from "../models/ball.model.js";
+import { Match } from "../models/match.model.js";
+import ApiError from "../utils/ApiError.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
 
 const getAllMatches = async (req, res) => {
     try {

@@ -20,7 +20,7 @@ connectDB()
 
         httpServer.listen(PORT, "0.0.0.0", async () => {
             console.log(`Server is running at http://localhost:${PORT}`);
-            startCommentaryWorker();
+            startCommentaryWorker();    
             await startSimulator();
         });
 

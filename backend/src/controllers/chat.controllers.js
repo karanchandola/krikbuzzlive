@@ -3,12 +3,15 @@ import ApiError from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { moderateChatMessage } from "../utils/chatmoderation.js";
 import { broadcastToMatch } from "../sockets/hub.js";
+import { ChatMessage } from "../models/chatmessage.model.js";
 
 
 const sendMessage = async (req, res, next) => {
     try {
         const { matchId } = req.params;
         const text = typeof req.body.text === "string" ? req.body.text.trim() : "";
+
+        console.log(`User ${req.user._id} sending message to match ${matchId}:`, text);
 
         if (!text) {
             throw new ApiError(400, "Message text is required");
@@ -29,7 +32,7 @@ const sendMessage = async (req, res, next) => {
         const message = await ChatMessage.create({
             match: matchId,
             user: req.user._id,
-            userName: req.user.userName,
+            username: req.user.username,
             text: finalText,
             moderation: {
                 status: moderation.status,
@@ -50,7 +53,7 @@ const sendMessage = async (req, res, next) => {
                 _id: message._id,
                 match: message.match,
                 user: message.user,
-                userName: message.userName,
+                username: message.username,
                 text: message.text,
                 createdAt: message.createdAt,
             });
@@ -88,7 +91,7 @@ const getMatchMessages = async (req, res, next) => {
         const messages = await ChatMessage.find(query)
             .sort({ createdAt: -1 })
             .limit(limit)
-            .select("match user userName text createdAt")
+            .select("match user username text createdAt")
             .lean();
 
         // Reverse so frontend receives oldest -> newest in chronological order
