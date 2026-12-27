@@ -2,7 +2,7 @@
 
 Node.js/Express API for the Krikbuzz Live cricket demo. It stores users, matches, deliveries, predictions, and chat in MongoDB; streams live match events over WebSockets; and uses Groq/Gemini for optional commentary, moderation, match questions, and innings summaries.
 
-For the detailed architecture, route behavior, event formats, and operational notes, see [BACKEND_EXPLANATION.md](./backent/BACKEND_EXPLANATION.md).
+For the detailed architecture, route behavior, event formats, and operational notes, see [BACKEND_EXPLANATION.md](./backend/BACKEND_EXPLANATION.md).
 
 ## Requirements
 
@@ -147,7 +147,7 @@ Connect to:
 ws://localhost:8000/ws?matchId=demo&since=0
 ```
 
-Set `since` to the last ball sequence your client processed to replay missed balls before live messages. A normal ball is a JSON object with `"type": "ball"` and an increasing `"seq"`. Chat is delivered in a `chatBatch` message rather than one WebSocket message per chat post. See [BACKEND_EXPLANATION.md](./backent/BACKEND_EXPLANATION.md#websocket-events-and-reconnect) for message types and reconnect details.
+Set `since` to the last ball sequence your client processed to replay missed balls before live messages. A normal ball is a JSON object with `"type": "ball"` and an increasing `"seq"`. Chat is delivered in a `chatBatch` message rather than one WebSocket message per chat post. See [BACKEND_EXPLANATION.md](./backend/BACKEND_EXPLANATION.md#websocket-events-and-reconnect) for message types and reconnect details.
 
 ## Important operating notes
 
