@@ -6,6 +6,7 @@ import { generateBall } from "./generateBall.js";
 import { createInnings, applyBall } from "./matchRules.js";
 import { demoTeams } from "./demoTeams.js";
 import { templateCommentary } from "../service/llm.service.js";
+import { lockOpenOver } from "../service/prediction-window.js";
 
 const MATCH_ID = "demo";
 const DELAY_MS = 2000;
@@ -85,10 +86,20 @@ async function playBall() {
     // Lock this over BEFORE its first ball is stored, and open the following one
     if (match.openOver?.innings === innings && match.openOver?.over === over) {
         const isLastOver = over >= match.oversPerInnings;
-        match.openOver = !isLastOver ? { innings, over: over + 1 }
+        const nextOpenOver = !isLastOver ? { innings, over: over + 1 }
             : innings === 1 ? { innings: 2, over: 1 }
                 : null;
-        await match.save();
+        const locked = await lockOpenOver(Match, {
+            matchId: MATCH_ID,
+            cycle,
+            innings,
+            over,
+            nextOpenOver,
+        });
+        if (!locked) {
+            throw new Error("Match over state changed while starting a delivery");
+        }
+        match.openOver = nextOpenOver;
     }
 
     const ball = await Ball.create({
@@ -120,6 +131,13 @@ async function playBall() {
     await match.save();
 
     simulatorEvents.emit("ball", ball.toJSON());
+    simulatorEvents.emit("matchState", {
+        matchId: MATCH_ID,
+        lastSeq: match.lastSeq,
+        cycle: match.cycle,
+        currentInnings: match.currentInnings,
+        status: match.status,
+    });
     
     if (result.overEnded || result.inningsEnded) await scoreOver({ cycle }, innings, over);
     if (result.inningsEnded) {

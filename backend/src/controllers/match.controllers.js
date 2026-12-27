@@ -37,6 +37,7 @@ const getMatchById = async (req, res) => {
             new ApiResponse(200, "Match fetched successfully", match)
         )
     } catch (error) {
+        if (error instanceof ApiError) throw error;
         throw new ApiError(500, "Failed to fetch match", [error?.message || ""]);
     }
 }

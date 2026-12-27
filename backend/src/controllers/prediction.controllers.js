@@ -2,6 +2,27 @@ import { Match } from "../models/match.model.js";
 import { Prediction } from "../models/prediction.model.js";
 import ApiError from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
+import { claimPredictionWindow } from "../service/prediction-window.js";
+
+const leaderboardCache = new Map();
+const LEADERBOARD_CACHE_MS = 3000;
+const MAX_LEADERBOARD_CACHE_ENTRIES = 100;
+
+function getCachedLeaderboard(matchId) {
+    const now = Date.now();
+    for (const [key, entry] of leaderboardCache) {
+        if (entry.expiresAt <= now) leaderboardCache.delete(key);
+    }
+    return leaderboardCache.get(matchId);
+}
+
+function cacheLeaderboard(matchId, data) {
+    if (leaderboardCache.size >= MAX_LEADERBOARD_CACHE_ENTRIES) {
+        const oldestKey = leaderboardCache.keys().next().value;
+        if (oldestKey !== undefined) leaderboardCache.delete(oldestKey);
+    }
+    leaderboardCache.set(matchId, { data, expiresAt: Date.now() + LEADERBOARD_CACHE_MS });
+}
 
 const createPrediction = async (req, res, next) => {
     try {
@@ -31,6 +52,16 @@ const createPrediction = async (req, res, next) => {
             match.openOver.over !== parsedOver
         ) {
             throw new ApiError(400, "Predictions are closed for this over");
+        }
+
+        const claimedWindow = await claimPredictionWindow(Match, {
+            matchId,
+            cycle: match.cycle,
+            innings: parsedInnings,
+            over: parsedOver,
+        });
+        if (!claimedWindow) {
+            throw new ApiError(409, "Predictions are closed for this over");
         }
 
         const prediction = await Prediction.create({
@@ -64,6 +95,13 @@ const getLeaderBoard = async (req, res) => {
 
         if (!match) {
             throw new ApiError(404, "Match not found");
+        }
+        const cacheKey = `${matchId}:${match.cycle}:${limit}`;
+        const cached = getCachedLeaderboard(cacheKey);
+        if (cached) {
+            return res.status(200).json(
+                new ApiResponse(200, "Leaderboard fetched successfully", cached.data)
+            );
         }
         // using { match: 1, cycle: 1, user: 1, points: 1 } index
         const leaderboard = await Prediction.aggregate([
@@ -112,6 +150,7 @@ const getLeaderBoard = async (req, res) => {
             rank: idx + 1,
             ...entry,
         }));
+        cacheLeaderboard(cacheKey, ranked);
 
         return res
             .status(200)

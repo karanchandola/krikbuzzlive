@@ -1,7 +1,9 @@
 import { Ball } from "../models/ball.model.js";
+import { Match } from "../models/match.model.js";
 import { simulatorEvents } from "../simulator/simulator.js";
 import { broadcastToMatch, hasConnectedViewers } from "../sockets/hub.js";
-import { generateCommentaryBatch } from "../service/llm.service.js";
+import { generateCommentaryBatch, generateMatchSummary } from "../service/llm.service.js";
+import { buildInningsFacts } from "../service/match.facts.js";
 
 let started = false;
 let queue = Promise.resolve();
@@ -34,6 +36,58 @@ async function processCommentaryBatch(balls) {
     await Promise.all(balls.map((ball, index) => updateCommentary(ball, lines[index])));
 }
 
+async function processInningsSummary({ matchId, cycle, innings }) {
+    if (!hasConnectedViewers(matchId)) return;
+
+    try {
+        const [match, balls] = await Promise.all([
+            Match.findById(matchId).select("title teams innings").lean(),
+            Ball.find({ match: matchId, cycle, innings }).sort({ seq: 1 }).lean(),
+        ]);
+        if (!match || balls.length === 0) return;
+
+        const facts = buildInningsFacts(match, balls, innings);
+        const summary = await generateMatchSummary(facts);
+        if (!summary) {
+            console.error(`AI summary was unavailable or invalid for match ${matchId}, cycle ${cycle}, innings ${innings}`);
+            return;
+        }
+
+        const savedSummary = { cycle, innings, summary };
+        await Match.updateOne(
+            { _id: matchId },
+            [{
+                $set: {
+                    summaries: {
+                        $slice: [{
+                            $concatArrays: [
+                                {
+                                    $filter: {
+                                        input: { $ifNull: ["$summaries", []] },
+                                        as: "item",
+                                        cond: {
+                                            $not: {
+                                                $and: [
+                                                    { $eq: ["$$item.cycle", cycle] },
+                                                    { $eq: ["$$item.innings", innings] },
+                                                ],
+                                            },
+                                        },
+                                    },
+                                },
+                                [savedSummary],
+                            ],
+                        }, -6],
+                    },
+                },
+            }]
+        );
+        broadcastToMatch(matchId, { type: "inningsSummary", ...savedSummary });
+    } catch (error) {
+        console.error(`Failed to generate innings summary for match ${matchId}, cycle ${cycle}, innings ${innings}:`, error);
+    }
+}
+
 export function startCommentaryWorker() {
     if (started) return;
     started = true;
@@ -46,5 +100,15 @@ export function startCommentaryWorker() {
         queue = queue.then(() => processCommentaryBatch(batch)).catch((error) => {
             console.error("Commentary batch failed:", error);
         });
+    });
+
+    simulatorEvents.on("inningsEnd", (event) => {
+        if (pendingBalls.length > 0) {
+            const finalBatch = pendingBalls.splice(0);
+            queue = queue.then(() => processCommentaryBatch(finalBatch)).catch((error) => {
+                console.error("Final commentary batch failed:", error);
+            });
+        }
+        processInningsSummary(event);
     });
 }

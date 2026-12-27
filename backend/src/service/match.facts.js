@@ -57,8 +57,13 @@ function summarizeInnings(match, balls, number) {
         }
     }
 
-    const battingTeam = storedInnings?.battingTeam;
-    const bowlingTeam = storedInnings?.bowlingTeam;
+    const batterId = playerId(deliveries[0]?.batter);
+    const bowlerId = playerId(deliveries[0]?.bowler);
+    const teamForPlayer = (id) => match?.teams?.find((team) =>
+        team.players?.some((player) => String(player.playerId) === id)
+    )?.shortName;
+    const battingTeam = storedInnings?.battingTeam || teamForPlayer(batterId);
+    const bowlingTeam = storedInnings?.bowlingTeam || teamForPlayer(bowlerId);
     return {
         number: Number(number),
         battingTeam: teamName(match, battingTeam),
@@ -67,6 +72,8 @@ function summarizeInnings(match, balls, number) {
         wickets: score.wickets ?? storedInnings?.wickets ?? 0,
         legalBalls: score.legalBalls ?? storedInnings?.legalBalls ?? 0,
         completed: storedInnings?.completed ?? false,
+        batters: [...batters.values()].sort((left, right) => right.runs - left.runs),
+        bowlers: [...bowlers.values()].sort((left, right) => right.wickets - left.wickets || left.runsConceded - right.runsConceded),
         topBatters: [...batters.values()].sort((left, right) => right.runs - left.runs).slice(0, 5),
         topBowlers: [...bowlers.values()].sort((left, right) => right.wickets - left.wickets || left.runsConceded - right.runsConceded).slice(0, 5),
         dismissals,
@@ -103,10 +110,11 @@ export function buildMatchFacts(match, balls) {
 
 export function buildInningsFacts(match, balls, number) {
     const matchFacts = buildMatchFacts(match, balls);
+    const innings = matchFacts.innings.find((item) => item.number === Number(number)) || null;
     return {
         title: matchFacts.title,
         teams: matchFacts.teams,
-        innings: matchFacts.innings.find((innings) => innings.number === Number(number)) || null,
+        innings: innings ? { ...innings, completed: true } : null,
     };
 }
 

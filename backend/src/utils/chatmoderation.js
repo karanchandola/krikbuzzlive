@@ -22,7 +22,7 @@ const EXECUTION_PATTERNS = [
 ];
 
 const CUSTOM_BLOCKED_WORDS = new Set([
-    // add lowercase exact words here
+    "fuck", "shit", "bitch", "bastard", "asshole", "chutiya", "madarchod", "bhenchod", "bhosdi\\w*",
 ]);
 
 function escapeHtml(text) {

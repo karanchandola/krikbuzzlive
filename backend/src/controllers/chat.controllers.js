@@ -2,20 +2,16 @@ import { Match } from "../models/match.model.js";
 import ApiError from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { moderateChatMessage } from "../utils/chatmoderation.js";
-import { broadcastToMatch } from "../sockets/hub.js";
+import { broadcastChatMessage } from "../sockets/hub.js";
 import { ChatMessage } from "../models/chatmessage.model.js";
-import redis from "../config/redis.config.js";
+import {
+    consumeChatRateLimit,
+    RedisUnavailableError,
+} from "../config/redis.config.js";
 import { moderateMessage } from "../service/llm.service.js";
 
 const sendMessage = async (req, res, next) => {
     try {
-        // Rate limit for sending messages
-        const messageratelimitkey = `message-rate-limit:${req.user._id}`;
-        const rateLimitExceeded = Number(await redis.get(messageratelimitkey) || 0) >= 5; // limit to 5 messages per 10 seconds
-        if (rateLimitExceeded) {
-            throw new ApiError(429, "Message rate limit exceeded");
-        }
-
         const { matchId } = req.params;
         const text = typeof req.body.text === "string" ? req.body.text.trim() : "";
 
@@ -29,6 +25,10 @@ const sendMessage = async (req, res, next) => {
         const matchExists = await Match.exists({ _id: matchId });
         if (!matchExists) {
             throw new ApiError(404, "Match not found");
+        }
+
+        if (!(await consumeChatRateLimit(req.user._id))) {
+            throw new ApiError(429, "Message rate limit exceeded");
         }
 
         const localModeration = moderateChatMessage(text);
@@ -56,15 +56,14 @@ const sendMessage = async (req, res, next) => {
         });
 
         if (moderationStatus === "blocked") {
-            throw new ApiError(400, "Your message was blocked by chat moderation", [
+            throw new ApiError(422, "Your message was blocked by chat moderation", [
                 reason,
             ]);
         }
 
         // Broadcast approved message to everyone in the match room
         if (moderationStatus === "approved" || moderationStatus === "censored") {
-            broadcastToMatch(matchId, {
-                type: "chatMessage",
+            broadcastChatMessage(matchId, {
                 _id: message._id,
                 match: message.match,
                 user: message.user,
@@ -74,16 +73,14 @@ const sendMessage = async (req, res, next) => {
             });
         }
 
-        const currentCount = await redis.incr(messageratelimitkey);
-        if (currentCount === 1) {
-            await redis.expire(messageratelimitkey, 10); // expire after 10 seconds
-        }
-
         return res
             .status(201)
             .json(new ApiResponse(201, "Message sent successfully", message));
     } catch (error) {
         if (error instanceof ApiError) return next(error);
+        if (error instanceof RedisUnavailableError) {
+            return next(new ApiError(503, "Chat rate limiting is temporarily unavailable"));
+        }
         return next(new ApiError(500, "Failed to send message", [error?.message]));
     }
 };

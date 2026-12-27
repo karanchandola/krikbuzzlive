@@ -132,6 +132,8 @@ const matchSchema = new mongoose.Schema({
 
     // Last sequence number given to a ball. Only ever goes up, even when the demo loops.
     lastSeq: { type: Number, default: 0 },
+    // Incremented when a prediction claims its open-over window.
+    predictionRevision: { type: Number, default: 0 },
     // Demo loop counter: separates balls and predictions of each replay
     cycle: { type: Number, default: 1 },
 

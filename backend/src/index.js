@@ -5,6 +5,7 @@ import app from "./app.js";
 import { startSimulator, stopSimulator } from "./simulator/simulator.js";
 import { initWebSocket } from "./sockets/hub.js";
 import { startCommentaryWorker } from "./worker/commentry.worker.js";
+import { connectRedis, disconnectRedis } from "./config/redis.config.js";
 
 const PORT = process.env.PORT || 8000;
 
@@ -20,12 +21,14 @@ connectDB()
 
         httpServer.listen(PORT, "0.0.0.0", async () => {
             console.log(`Server is running at http://localhost:${PORT}`);
+            void connectRedis();
             startCommentaryWorker();    
             await startSimulator();
         });
 
         const shutdown = () => {
             stopSimulator();
+            void disconnectRedis();
             wss.close();
             httpServer.close(() => {
                 console.log("HTTP server closed.");
