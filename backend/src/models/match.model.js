@@ -136,6 +136,8 @@ const matchSchema = new mongoose.Schema({
     predictionRevision: { type: Number, default: 0 },
     // Demo loop counter: separates balls and predictions of each replay
     cycle: { type: Number, default: 1 },
+    simulatorLockOwner: { type: String, select: false },
+    simulatorLockUntil: { type: Date, select: false },
 
     // The only over that accepts predictions right now (null = closed)
     openOver: {

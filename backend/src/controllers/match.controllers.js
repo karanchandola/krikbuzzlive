@@ -108,6 +108,9 @@ const simulateMatch = async (req, res, next) => {
         }
 
         const ball = await bowlOneBall();
+        if (!ball) {
+            throw new ApiError(409, "The demo simulator is active on another server; try again shortly");
+        }
         return res.status(200).json({ ball: ball.toJSON() });
     } catch (error) {
         if (error instanceof ApiError) return next(error);

@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { randomUUID } from "node:crypto";
 import { Match } from "../../src/models/match.model.js";
 import { Ball } from "../../src/models/ball.model.js";
 import { Prediction } from "../../src/models/prediction.model.js";
@@ -7,9 +8,13 @@ import { createInnings, applyBall } from "./matchRules.js";
 import { demoTeams } from "./demoTeams.js";
 import { templateCommentary } from "../service/llm.service.js";
 import { lockOpenOver } from "../service/prediction-window.js";
+import { acquireSimulatorLease, releaseSimulatorLease } from "../service/simulator-lease.js";
+import { createSimulatedBall } from "../service/simulated-ball-persistence.js";
 
 const MATCH_ID = "demo";
 const DELAY_MS = 2000;
+const SIMULATOR_OWNER = randomUUID();
+const DUPLICATE_WARNING_INTERVAL_MS = 30_000;
 
 // The WebSocket hub and AI services listen here: "ball", "overScored", "inningsEnd"
 export const simulatorEvents = new EventEmitter();
@@ -102,16 +107,26 @@ async function playBall() {
         match.openOver = nextOpenOver;
     }
 
-    const ball = await Ball.create({
+    const ball = await createSimulatedBall(Ball, {
         ...result.ball,
         match: MATCH_ID,
-        cycle: match.cycle,
+        cycle,
         seq: match.lastSeq + 1,
         commentary: {
             text: templateCommentary(result.ball),
             status: "done",
         },
     });
+    if (!ball) {
+        const now = Date.now();
+        if (now - lastDuplicateWarningAt >= DUPLICATE_WARNING_INTERVAL_MS) {
+            console.warn(
+                `Skipped duplicate demo ball sequence ${cycle}:${match.lastSeq + 1}; verify that only one simulator writer is active.`,
+            );
+            lastDuplicateWarningAt = now;
+        }
+        return null;
+    }
 
     const { runs, wickets, legalBalls, completed } = result.innings;
     current.set({ runs, wickets, legalBalls, completed });
@@ -162,8 +177,16 @@ async function playBall() {
 
 // One ball at a time, even if the admin /simulate route calls during the loop
 let queue = Promise.resolve();
+let lastDuplicateWarningAt = 0;
 export function bowlOneBall() {
-    const next = queue.then(playBall);
+    const next = queue.then(async () => {
+        if (!(await acquireSimulatorLease(Match, SIMULATOR_OWNER))) return null;
+        try {
+            return await playBall();
+        } finally {
+            await releaseSimulatorLease(Match, SIMULATOR_OWNER);
+        }
+    });
     queue = next.catch(() => { });
     return next;
 }
@@ -177,7 +200,7 @@ export async function startSimulator({ broadcast } = {}) {
     const loop = async () => {
         try {
             const ball = await bowlOneBall();
-            broadcast?.(MATCH_ID, ball.toJSON());
+            if (ball) broadcast?.(MATCH_ID, ball.toJSON());
         } catch (error) {
             console.error("Simulator error:", error);
         }

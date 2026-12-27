@@ -80,7 +80,8 @@ async function processInningsSummary({ matchId, cycle, innings }) {
                         }, -6],
                     },
                 },
-            }]
+            }],
+            { updatePipeline: true },
         );
         broadcastToMatch(matchId, { type: "inningsSummary", ...savedSummary });
     } catch (error) {
