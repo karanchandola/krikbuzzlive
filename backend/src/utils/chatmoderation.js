@@ -25,6 +25,15 @@ const CUSTOM_BLOCKED_WORDS = new Set([
     // add lowercase exact words here
 ]);
 
+function escapeHtml(text) {
+    return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 export function moderateChatMessage(rawText) {
     if (typeof rawText !== "string") {
         return { status: "blocked", reason: "Invalid message format." };
@@ -62,16 +71,25 @@ export function moderateChatMessage(rawText) {
 
     const matches = profanityMatcher.getAllMatches(cleaned);
     if (matches.length > 0) {
+        const sanitizedText = escapeHtml(censor.applyTo(cleaned, matches));
+        if (sanitizedText.length > 300) {
+            return { status: "blocked", reason: "Sanitized message exceeds 300 characters." };
+        }
         return {
             status: "censored",
-            sanitizedText: censor.applyTo(cleaned, matches),
+            sanitizedText,
             reason: "Message contained profanity and was censored.",
         };
     }
 
+    const sanitizedText = escapeHtml(cleaned);
+    if (sanitizedText.length > 300) {
+        return { status: "blocked", reason: "Sanitized message exceeds 300 characters." };
+    }
+
     return {
         status: "approved",
-        sanitizedText: cleaned,
+        sanitizedText,
         reason: null,
     };
 }

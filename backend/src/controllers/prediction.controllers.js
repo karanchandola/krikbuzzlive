@@ -5,13 +5,13 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 
 const createPrediction = async (req, res, next) => {
     try {
-        const { matchId, over, bucket } = req.body;
+        const { matchId } = req.params;
+        const { innings, over, bucket } = req.body;
+        const parsedInnings = Number(innings);
         const parsedOver = Number(over);
 
-        console.log(`User ${req.user._id} creating prediction for match ${matchId}, over ${parsedOver}, bucket ${bucket}`);
-
-        if (!matchId || !Number.isInteger(parsedOver) || parsedOver < 1 || !bucket) {
-            throw new ApiError(400, "Valid matchId, over, and bucket are required");
+        if (!matchId || ![1, 2].includes(parsedInnings) || !Number.isInteger(parsedOver) || parsedOver < 1 || !bucket) {
+            throw new ApiError(400, "Valid innings, over, and bucket are required");
         }
         const BUCKETS = ["0-5", "6-10", "11+"];
         if (!BUCKETS.includes(bucket)) {
@@ -26,7 +26,8 @@ const createPrediction = async (req, res, next) => {
 
         if (
             !match.openOver ||
-            match.openOver.innings !== match.currentInnings ||
+            match.openOver.innings !== parsedInnings ||
+            parsedInnings !== match.currentInnings ||
             match.openOver.over !== parsedOver
         ) {
             throw new ApiError(400, "Predictions are closed for this over");
@@ -37,7 +38,7 @@ const createPrediction = async (req, res, next) => {
             username: req.user.username,
             match: matchId,
             cycle: match.cycle,
-            innings: match.currentInnings,
+            innings: parsedInnings,
             over: parsedOver,
             bucket,
         });

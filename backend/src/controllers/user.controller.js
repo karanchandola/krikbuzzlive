@@ -30,24 +30,28 @@ const generateAccessandRefreshTokens = async (userId) => {
 
 const registerUser = async (req, res) => {
     try {
-        const { username, email, password } = req.body;
+        const { name, email, password } = req.body;
 
-        if (![username, email, password].every(
+        if (![name, email, password].every(
             field => typeof field === "string" && field.trim() !== ""
         )) {
-            throw new ApiError(400, "All fields are required", ["email", "username", "password"]);
+            throw new ApiError(400, "All fields are required", ["email", "password", "name"]);
+        }
+        if (name.trim().length < 4) {
+            throw new ApiError(400, "Name must be at least 4 characters", ["name"]);
         }
 
+        const username = name.trim().toLowerCase();
         const userExists = await User.findOne({
             $or: [{ username }, { email }]
         });
 
         if (userExists) {
-            throw new ApiError(409, "User already exists", ["username", "email"]);
+            throw new ApiError(409, "User already exists", ["name", "email"]);
         }
 
         const newUser = await User.create({
-            username: username.toLowerCase().trim(),
+            username,
             email,
             password,
         }) //here we are not provding role because by default it will be fan, and our admin will create other admin and moderator accounts, it will not be created from here to protect the admin and moderator accounts from being created by anyone.
@@ -56,17 +60,22 @@ const registerUser = async (req, res) => {
             throw new ApiError(500, "Failed to register user", ["User creation failed"]);
         }
 
+        const { accessToken, refreshToken } = await generateAccessandRefreshTokens(newUser._id);
         const userCreated = await User.findById(newUser._id).select("-password -refreshToken");
+        const cookieOptions = { httpOnly: true, secure: true, sameSite: "none" };
 
-        // return res.status(201).json({
-        //     status: "success",
-        //     message: "User registered successfully",
-        //     data: userCreated,
-        // }) // this is manual way of sending response and we have to send so much responses so we will use ApiResponse util.
-
-        return res.status(201).json(
-            new ApiResponse(201, "User registered successfully", userCreated)
-        )
+        return res.status(201)
+            .cookie("accessToken", accessToken, { ...cookieOptions, maxAge: 15 * 60 * 1000 })
+            .cookie("refreshToken", refreshToken, { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 * 1000 })
+            .json({
+                token: accessToken,
+                user: {
+                    _id: userCreated._id,
+                    name: userCreated.username,
+                    email: userCreated.email,
+                    role: userCreated.role,
+                },
+            });
 
     } catch (error) {
         if (error instanceof ApiError) throw error;
@@ -78,11 +87,13 @@ const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        if ([email, password].some(field => field?.trim() === "")) {
+        if (![email, password].every(
+            field => typeof field === "string" && field.trim() !== ""
+        )) {
             throw new ApiError(400, "All fields are required", ["email", "password"]);
         }
 
-        const user = await User.findOne({ email }).select("+password +refreshToken");
+        const user = await User.findOne({ email: email.trim().toLowerCase() }).select("+password +refreshToken");
 
         if (!user) {
             throw new ApiError(401, "User not found", ["email"]);
@@ -113,11 +124,18 @@ const loginUser = async (req, res) => {
             .cookie("accessToken", accessToken, {...cookieOptions, maxAge: 15 * 60 * 1000 }) // 15mins only
             .cookie("refreshToken", refreshToken, {...cookieOptions,             maxAge: 7 * 24 * 60 * 60 * 1000 }) // 7 days
             .header("Authorization", `Bearer ${accessToken}`)
-            .json(
-                new ApiResponse(200, "User logged in successfully", { user: loggedInUser, accessToken, refreshToken })
-            )
+            .json({
+                token: accessToken,
+                user: {
+                    _id: loggedInUser._id,
+                    name: loggedInUser.username,
+                    email: loggedInUser.email,
+                    role: loggedInUser.role,
+                },
+            });
 
     } catch (error) {
+        if (error instanceof ApiError) throw error;
         throw new ApiError(500, "Internal Server Error", ["Failed to login user", error?.message || ""]);
     }
 }

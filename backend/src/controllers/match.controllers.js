@@ -1,6 +1,9 @@
 import { Ball } from "../models/ball.model.js";
 import { Match } from "../models/match.model.js";
 import ApiError from "../utils/ApiError.js";
+import { bowlOneBall } from "../simulator/simulator.js";
+import { answerMatchQuestion } from "../service/llm.service.js";
+import { buildMatchFacts } from "../service/match.facts.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
 const getAllMatches = async (req, res) => {
@@ -10,73 +13,50 @@ const getAllMatches = async (req, res) => {
             .sort({ createdAt: -1 })
             .lean({ virtuals: true }); // include virtuals like 'status' and 'score'
        
-        if (!matches || matches.length === 0) {
-            throw new ApiError(404, "No matches found");
-        }
-
-        return res.status(200).json(
-            new ApiResponse(200, "Matches fetched successfully", matches)
-        )
+        return res.status(200).json(matches);
     } catch (error) {
-        throw new ApiError(500, "Internal Server Error", ["Failed to fetch matches", error?.message || ""]);
+        throw new ApiError(500, "Failed to fetch matches", [error?.message || ""]);
     }
 }
 
 const getMatchById = async (req, res) => {
     try {
         const { matchId } = req.params;
-
-        const match = await Match.findById(matchId).select("-teams.players -crease -__v").lean({ virtuals: true }); // include virtuals like 'status' and 'score'
-
-        if(!match) {
-            throw new ApiError(404, "Match not found");
+        
+        if(matchId !== "demo" && !matchId.match(/^[a-f\d]{24}$/i)) {
+            throw new ApiError(400, "Invalid match ID format");
         }
 
+        const match = await Match.findById(matchId)
+            .select("-teams.players -crease -__v")
+            .lean({ virtuals: true });
+        if (!match) {
+            throw new ApiError(404, "Match not found");
+        }
         return res.status(200).json(
             new ApiResponse(200, "Match fetched successfully", match)
         )
     } catch (error) {
-        throw new ApiError(500, "Internal Server Error", ["Failed to fetch match", error?.message || ""]);
+        throw new ApiError(500, "Failed to fetch match", [error?.message || ""]);
     }
 }
 
 const getMatchBalls = async (req, res, next) => {
     try {
         const { matchId } = req.params;
-        const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 100);
-        const { innings, beforeSeq } = req.query;
+        const since = Number(req.query.since ?? 0);
 
-        const match = await Match.findById(matchId).select("cycle currentInnings").lean();
+        if (!Number.isInteger(since) || since < 0) {
+            throw new ApiError(400, "since must be a non-negative integer");
+        }
+
+        const match = await Match.findById(matchId).select("_id").lean();
         if (!match) {
             throw new ApiError(404, "Match not found");
         }
 
-        // Always scope to the active demo cycle so previous replay loops don't leak in
-        const query = {
-            match: matchId,
-            cycle: match.cycle,
-        };
-
-        if (innings !== undefined) {
-            const parsedInnings = Number(innings);
-            if (![1, 2].includes(parsedInnings)) {
-                throw new ApiError(400, "Innings must be 1 or 2");
-            }
-            query.innings = parsedInnings;
-        }
-
-        // Cursor pagination using monotonically increasing seq
-        if (beforeSeq !== undefined) {
-            const parsedSeq = Number(beforeSeq);
-            if (!Number.isInteger(parsedSeq) || parsedSeq < 1) {
-                throw new ApiError(400, "Invalid beforeSeq value");
-            }
-            query.seq = { $lt: parsedSeq };
-        }
-
-        const balls = await Ball.find(query)
-            .sort({ seq: -1 })
-            .limit(limit)
+        const balls = await Ball.find({ match: matchId, seq: { $gt: since } })
+            .sort({ seq: 1 })
             .select("-__v")
             .lean();
 
@@ -86,12 +66,51 @@ const getMatchBalls = async (req, res, next) => {
             type: "ball",
         }));
 
-        return res
-            .status(200)
-            .json(new ApiResponse(200, "Match balls fetched successfully", formatted));
+        return res.status(200).json({ balls: formatted });
     } catch (error) {
         if (error instanceof ApiError) return next(error);
         return next(new ApiError(500, "Failed to fetch match balls", [error?.message]));
+    }
+};
+
+const askMatch = async (req, res, next) => {
+    try {
+        const { matchId } = req.params;
+        const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
+        if (!question) throw new ApiError(400, "Question is required");
+        if (question.length > 1000) throw new ApiError(400, "Question cannot exceed 1000 characters");
+
+        const match = await Match.findById(matchId)
+            .select("title status teams.name teams.shortName currentInnings innings cycle")
+            .lean();
+        if (!match) throw new ApiError(404, "Match not found");
+
+        const balls = await Ball.find({ match: matchId, cycle: match.cycle })
+            .sort({ seq: 1 })
+            .select("innings over ballInOver batter bowler runs wicket score commentary")
+            .lean();
+        const facts = buildMatchFacts(match, balls);
+        const answer = await answerMatchQuestion(question, facts);
+        return res.status(200).json({ answer });
+    } catch (error) {
+        if (error instanceof ApiError) return next(error);
+        const status = error?.message?.includes("No LLM provider") ? 503 : 502;
+        return next(new ApiError(status, "Unable to answer match question", [error?.message]));
+    }
+};
+
+const simulateMatch = async (req, res, next) => {
+    try {
+        const { matchId } = req.params;
+        if (matchId !== "demo" || !(await Match.exists({ _id: matchId }))) {
+            throw new ApiError(404, "Simulatable match not found");
+        }
+
+        const ball = await bowlOneBall();
+        return res.status(200).json({ ball: ball.toJSON() });
+    } catch (error) {
+        if (error instanceof ApiError) return next(error);
+        return next(new ApiError(500, "Failed to simulate ball", [error?.message]));
     }
 };
 
@@ -99,4 +118,6 @@ export {
     getAllMatches,
     getMatchById,
     getMatchBalls,
+    askMatch,
+    simulateMatch,
 };

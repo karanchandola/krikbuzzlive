@@ -24,6 +24,11 @@ export function broadcastToMatch(matchId, payload) {
     }
 }
 
+export function hasConnectedViewers(matchId) {
+    return [...(rooms.get(String(matchId)) ?? [])]
+        .some((socket) => socket.readyState === WebSocket.OPEN);
+}
+
 // Send missed balls first, then the live ones that arrived meanwhile
 async function catchUp(socket, matchId, since, wantsHistory) {
     const match = await Match.findById(matchId).select("lastSeq cycle currentInnings").lean();

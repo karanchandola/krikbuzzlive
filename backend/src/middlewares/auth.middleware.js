@@ -37,3 +37,13 @@ export const verifyJWT = async (req, res, next) => {
         throw new ApiError(401, "Unauthorized", ["Invalid or expired token", error?.message || ""]);
     }
 }
+
+export const requireAdmin = (req, res, next) => {
+    if (req.user?.role !== "admin") {
+        return res.status(403).json({
+            success: false,
+            message: "Admin access required",
+        });
+    }
+    return next();
+};

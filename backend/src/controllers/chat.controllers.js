@@ -4,14 +4,20 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { moderateChatMessage } from "../utils/chatmoderation.js";
 import { broadcastToMatch } from "../sockets/hub.js";
 import { ChatMessage } from "../models/chatmessage.model.js";
-
+import redis from "../config/redis.config.js";
+import { moderateMessage } from "../service/llm.service.js";
 
 const sendMessage = async (req, res, next) => {
     try {
+        // Rate limit for sending messages
+        const messageratelimitkey = `message-rate-limit:${req.user._id}`;
+        const rateLimitExceeded = Number(await redis.get(messageratelimitkey) || 0) >= 5; // limit to 5 messages per 10 seconds
+        if (rateLimitExceeded) {
+            throw new ApiError(429, "Message rate limit exceeded");
+        }
+
         const { matchId } = req.params;
         const text = typeof req.body.text === "string" ? req.body.text.trim() : "";
-
-        console.log(`User ${req.user._id} sending message to match ${matchId}:`, text);
 
         if (!text) {
             throw new ApiError(400, "Message text is required");
@@ -25,29 +31,38 @@ const sendMessage = async (req, res, next) => {
             throw new ApiError(404, "Match not found");
         }
 
-        const moderation = moderateChatMessage(text);
+        const localModeration = moderateChatMessage(text);
+        const llmModeration = localModeration.status === "blocked"
+            ? { allowed: false, reason: localModeration.reason }
+            : await moderateMessage(text);
+        const moderationStatus = localModeration.status === "blocked" || !llmModeration.allowed
+            ? "blocked"
+            : localModeration.status;
+        const reason = moderationStatus === "blocked"
+            ? llmModeration.reason ?? localModeration.reason
+            : localModeration.reason;
 
         // Save every decision (approved or blocked) for audit/moderation logs
-        const finalText = moderation.sanitizedText ?? text;
+        const finalText = localModeration.sanitizedText ?? text;
         const message = await ChatMessage.create({
             match: matchId,
             user: req.user._id,
             username: req.user.username,
             text: finalText,
             moderation: {
-                status: moderation.status,
-                reason: moderation.status === "approved" ? null : moderation.reason,
+                status: moderationStatus,
+                reason,
             },
         });
 
-        if (moderation.status === "blocked") {
+        if (moderationStatus === "blocked") {
             throw new ApiError(400, "Your message was blocked by chat moderation", [
-                moderation.reason,
+                reason,
             ]);
         }
 
         // Broadcast approved message to everyone in the match room
-        if (moderation.status === "approved" || moderation.status === "censored") {
+        if (moderationStatus === "approved" || moderationStatus === "censored") {
             broadcastToMatch(matchId, {
                 type: "chatMessage",
                 _id: message._id,
@@ -58,6 +73,12 @@ const sendMessage = async (req, res, next) => {
                 createdAt: message.createdAt,
             });
         }
+
+        const currentCount = await redis.incr(messageratelimitkey);
+        if (currentCount === 1) {
+            await redis.expire(messageratelimitkey, 10); // expire after 10 seconds
+        }
+
         return res
             .status(201)
             .json(new ApiResponse(201, "Message sent successfully", message));
@@ -75,7 +96,7 @@ const getMatchMessages = async (req, res, next) => {
 
         const query = {
             match: matchId,
-            "moderation.status": "approved",
+            "moderation.status": { $in: ["approved", "censored"] },
         };
 
         // Cursor pagination for scrolling up to older messages

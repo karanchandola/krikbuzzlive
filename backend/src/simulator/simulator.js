@@ -5,6 +5,7 @@ import { Prediction } from "../../src/models/prediction.model.js";
 import { generateBall } from "./generateBall.js";
 import { createInnings, applyBall } from "./matchRules.js";
 import { demoTeams } from "./demoTeams.js";
+import { templateCommentary } from "../service/llm.service.js";
 
 const MATCH_ID = "demo";
 const DELAY_MS = 2000;
@@ -95,6 +96,10 @@ async function playBall() {
         match: MATCH_ID,
         cycle: match.cycle,
         seq: match.lastSeq + 1,
+        commentary: {
+            text: templateCommentary(result.ball),
+            status: "done",
+        },
     });
 
     const { runs, wickets, legalBalls, completed } = result.innings;
@@ -115,6 +120,7 @@ async function playBall() {
     await match.save();
 
     simulatorEvents.emit("ball", ball.toJSON());
+    
     if (result.overEnded || result.inningsEnded) await scoreOver({ cycle }, innings, over);
     if (result.inningsEnded) {
         // Delete predictions for future overs in this innings that were never bowled

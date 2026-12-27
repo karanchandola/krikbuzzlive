@@ -70,6 +70,15 @@ const inningsSchema = new Schema({
     },
 }, { _id: false, toJSON: { virtuals: true }, toObject: { virtuals: true } });
 
+const inningsSummarySchema = new Schema({
+    cycle: { type: Number, required: true },
+    innings: { type: Number, required: true },
+    summary: {
+        text: { type: String, required: true },
+        highlights: { type: [String], required: true, validate: [(items) => items.length === 3, "A summary needs exactly three highlights"] },
+    },
+}, { _id: false });
+
 
 
 inningsSchema.virtual("overs").get(function () {
@@ -108,6 +117,7 @@ const matchSchema = new mongoose.Schema({
         min: 1 
     },
     innings: [inningsSchema],
+    summaries: { type: [inningsSummarySchema], default: [] },
     currentInnings: { 
         type: Number, 
         default: 1,
