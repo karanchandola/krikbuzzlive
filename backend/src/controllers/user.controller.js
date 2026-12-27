@@ -30,18 +30,17 @@ const generateAccessandRefreshTokens = async (userId) => {
 
 const registerUser = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { username, email, password } = req.body;
 
-        if (![name, email, password].every(
+        if (![username, email, password].every(
             field => typeof field === "string" && field.trim() !== ""
         )) {
-            throw new ApiError(400, "All fields are required", ["email", "password", "name"]);
+            throw new ApiError(400, "All fields are required", ["email", "password", "username"]);
         }
-        if (name.trim().length < 4) {
-            throw new ApiError(400, "Name must be at least 4 characters", ["name"]);
+        if (username.trim().length < 4) {
+            throw new ApiError(400, "Username must be at least 4 characters", ["username"]);
         }
 
-        const username = name.trim().toLowerCase();
         const userExists = await User.findOne({
             $or: [{ username }, { email }]
         });
